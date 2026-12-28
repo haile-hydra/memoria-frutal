@@ -2,13 +2,13 @@
 
 # Memoria Frutal
 
-Memoria de parejas de frutas en 3 capítulos, el nivel 3 con 10 pares, temporizador, rachas y récord.
+Memoria de parejas de frutas en 3 capítulos, el nivel 3 con 10 pares, temporizador, rachas y récord. Con sonidos y botón de silencio; el cronómetro se pausa si cambias de pestaña y tu capítulo y tu skin se recuerdan al volver.
 
 **▶ Jugar / probar:** https://haile-hydra.itch.io/memoria-frutal
 
 ## Cómo jugar
 
-Toca las cartas para voltearlas y memoriza posiciones; encuentra todas las parejas antes de que acabe el tiempo.
+Toca dos cartas para voltearlas y memoriza posiciones; encuentra todas las parejas sin prisa y sin castigos.
 
 ## Tecnología
 

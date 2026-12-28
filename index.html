@@ -1,4 +1,4 @@
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Memoria Frutal 🍓</title>
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍓</text></svg>"><title>Memoria Frutal 🍓</title>
 <meta name="description" content="Ayuda a Fresi en el huerto: encuentra las parejas de frutas en 3 capítulos, con récord de jugadas.">
 <style>
 *{box-sizing:border-box}
@@ -83,6 +83,7 @@ box-shadow:0 5px 0 #2a061c;transition:transform .18s ease}
 <button id="lvl1" class="sec" aria-pressed="true">Cap. 1</button><button id="lvl2" class="sec" aria-pressed="false">Cap. 2</button><button id="lvl3" class="sec" aria-pressed="false">Cap. 3</button>
 <button id="peek" class="sec">👀 Mirar una vez</button>
 <button id="restart">↻ Nueva partida</button>
+<button id="sound" class="sec" aria-pressed="false">🔊 Sonido</button>
 <p id="msg" aria-live="polite"></p><div class="grid" id="grid"></div>
 <section class="win" id="win" hidden aria-live="polite">
 <h2 id="winTitle"></h2><p id="winText"></p><p id="winStats"></p>
@@ -119,19 +120,35 @@ const CHAPTERS=[
 const CHEERS=['✨ ¡Pareja!','🌱 ¡Muy bien, así se hace!','🍓 Fresi salta de alegría.','💪 ¡Constancia! Una menos.','🌞 El huerto huele a victoria.'];
 let level=1,skin='frutas',deck=[],open=[],done=new Set(),moves=0,lock=false,gameId=0;
 let streak=0,bestStreak=0,peekUsed=false,peeking=false,won=false;
-let startedAt=0,elapsed=0,timerId=null,cheerIdx=0;
+let startedAt=0,elapsed=0,timerId=null,cheerIdx=0,timerPaused=false;
+let muted=false;try{muted=localStorage.getItem('memoriaMuted')==='1';}catch(e){}
+let audioCtx=null;
+function tone(freq,dur,delay,type){if(muted)return;
+ try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+  if(audioCtx.state==='suspended')audioCtx.resume();
+  const t=audioCtx.currentTime+(delay||0),o=audioCtx.createOscillator(),g=audioCtx.createGain();
+  o.type=type||'sine';o.frequency.setValueAtTime(freq,t);
+  g.gain.setValueAtTime(0.12,t);g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+  o.connect(g);g.connect(audioCtx.destination);o.start(t);o.stop(t+dur+0.02);}catch(e){}}
+const sfxFlip=()=>tone(660,0.07,0,'triangle');
+const sfxPair=()=>{tone(784,0.1,0,'triangle');tone(1047,0.14,0.08,'triangle');};
+const sfxMiss=()=>tone(220,0.16,0,'sine');
+const sfxWin=()=>[523,659,784,1047].forEach((f,i)=>tone(f,0.16,i*0.11,'triangle'));
+function showSound(){$('sound').textContent=muted?'🔇 Silencio':'🔊 Sonido';
+ $('sound').setAttribute('aria-pressed',muted?'true':'false');}
+function savePrefs(){try{localStorage.setItem('memoriaPrefs',JSON.stringify({level,skin}));}catch(e){}}
 const $=id=>document.getElementById(id);
 function bestKey(){return 'memoriaBest'+level}
 function readBest(){try{const v=parseInt(localStorage.getItem(bestKey()),10);return Number.isFinite(v)&&v>0?v:0}catch(e){return 0}}
 function showBest(){const b=readBest();$('best').textContent=b||'—';}
 function stopTimer(){if(timerId){clearInterval(timerId);timerId=null;}}
 function tickTime(){if(startedAt)elapsed=(Date.now()-startedAt)/1000;$('time').textContent=formatTime(elapsed);}
-function startTimer(){if(timerId||won)return;startedAt=Date.now()-elapsed*1000;
+function startTimer(){if(timerId||won||document.hidden)return;startedAt=Date.now()-elapsed*1000;
  timerId=setInterval(tickTime,500);tickTime();}
-function start(newLevel){if(newLevel)level=newLevel;
+function start(newLevel){if(newLevel){level=newLevel;savePrefs();}
  gameId++;stopTimer();deck=buildDeck(SKINS[skin],level);
  open=[];done=new Set();moves=0;lock=false;streak=0;bestStreak=0;
- peekUsed=false;peeking=false;won=false;elapsed=0;startedAt=0;
+ peekUsed=false;peeking=false;won=false;elapsed=0;startedAt=0;timerPaused=false;
  $('win').hidden=true;$('time').textContent='0:00';showBest();
  const ch=CHAPTERS[level-1];
  $('chapterTitle').textContent=ch.title;$('chapterText').textContent=ch.text;
@@ -157,10 +174,10 @@ function render(focusIdx){
  if(focusIdx!=null){const el=grid.querySelector('[data-i="'+focusIdx+'"]');
   if(el&&!done.has(focusIdx))el.focus({preventScroll:true});}}
 function tap(i){if(lock||peeking||won||open.includes(i)||done.has(i))return;
- startTimer();open.push(i);
+ startTimer();open.push(i);sfxFlip();
  if(open.length<2){render(i);return;}
  moves++;const[a,b]=open,myGame=gameId;
- if(isPair(deck,a,b)){done.add(a);done.add(b);open=[];
+ if(isPair(deck,a,b)){sfxPair();done.add(a);done.add(b);open=[];
   streak++;bestStreak=Math.max(bestStreak,streak);
   if(done.size===deck.length){win();}
   else{const left=pairsForLevel(level)-done.size/2;
@@ -168,13 +185,13 @@ function tap(i){if(lock||peeking||won||open.includes(i)||done.has(i))return;
     (streak>=2?' Racha de '+streak+' 🔥':'')+' Te quedan '+left+(left===1?' pareja.':' parejas.');
    let nxt=b;do{nxt=(nxt+1)%deck.length}while(done.has(nxt));
    render(nxt);}}
- else{streak=0;lock=true;
+ else{sfxMiss();streak=0;lock=true;
   $('msg').textContent='No son pareja, pero ya sabes dónde están. Memoriza y sigue: sin castigo. 🌱';
   render(b);
   setTimeout(()=>{if(myGame!==gameId)return;open=[];lock=false;
    const ae=document.activeElement;
    render(!ae||ae===document.body||(ae.classList&&ae.classList.contains('card'))?b:null);},850);}}
-function win(){won=true;lock=true;stopTimer();tickTime();
+function win(){won=true;lock=true;stopTimer();tickTime();sfxWin();
  const prev=readBest(),best=bestAfter(prev,moves),isRecord=!prev||moves<prev;
  try{localStorage.setItem(bestKey(),best);}catch(e){}
  $('best').textContent=best;
@@ -201,8 +218,19 @@ $('peek').onclick=()=>{if(peekUsed||lock||won||open.length>0)return;
   const ae=document.activeElement,first=deck.findIndex((v,i)=>!done.has(i));
   render(!ae||ae===document.body||ae.id==='peek'?first:null);},ms);};
 $('skin').onchange=e=>{const next=e.target.value;
- deck=remapDeck(deck,SKINS[skin],SKINS[next]);skin=next;
+ deck=remapDeck(deck,SKINS[skin],SKINS[next]);skin=next;savePrefs();
  $('msg').textContent='Skin cambiada sin perder tu partida. ¡Sigue! 🍓';render();};
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){if(timerId){tickTime();stopTimer();startedAt=0;timerPaused=true;}}
+ else if(timerPaused&&!won){timerPaused=false;startTimer();}});
+$('sound').onclick=()=>{muted=!muted;
+ try{localStorage.setItem('memoriaMuted',muted?'1':'0');}catch(e){}
+ showSound();if(!muted)sfxPair();};
+showSound();
+try{const p=JSON.parse(localStorage.getItem('memoriaPrefs')||'null');
+ if(p){if([1,2,3].includes(p.level))level=p.level;
+  if(SKINS[p.skin])skin=p.skin;}}catch(e){}
+$('skin').value=skin;
 start();
 }
 </script></body></html>
